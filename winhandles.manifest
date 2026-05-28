@@ -3,8 +3,8 @@
   <trustInfo xmlns="urn:schemas-microsoft-com:asm.v3">
     <security>
       <requestedPrivileges>
-        <!-- 管理者権限を優先要求（標準ユーザーはそのまま動作） -->
-        <requestedExecutionLevel level="highestAvailable" uiAccess="false"/>
+        <!-- 自動昇格しない。昇格は self-relaunch で制御する -->
+        <requestedExecutionLevel level="asInvoker" uiAccess="false"/>
       </requestedPrivileges>
     </security>
   </trustInfo>
