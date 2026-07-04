@@ -3,7 +3,7 @@
   <trustInfo xmlns="urn:schemas-microsoft-com:asm.v3">
     <security>
       <requestedPrivileges>
-        <!-- 自動昇格しない。昇格は self-relaunch で制御する -->
+        <!-- 自動昇格しない。非管理者時は起動直後にエラー終了する -->
         <requestedExecutionLevel level="asInvoker" uiAccess="false"/>
       </requestedPrivileges>
     </security>

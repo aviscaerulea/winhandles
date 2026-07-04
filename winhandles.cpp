@@ -8,7 +8,7 @@
 //
 // 依存：
 //   Windows SDK（ntdll.dll、psapi.dll）
-//   起動時に UAC で管理者権限へ self-relaunch する（asInvoker + runas 方式）
+//   管理者権限で実行する必要がある（非管理者時はエラー終了）
 // ==================================================
 
 #ifndef VERSION_STR
@@ -19,7 +19,6 @@
 #define NOMINMAX
 #include <windows.h>
 #include <psapi.h>
-#include <shellapi.h>
 #include <tlhelp32.h>
 #include <winternl.h>
 
@@ -153,48 +152,6 @@ static bool IsElevated()
                     && elev.TokenIsElevated;
     CloseHandle(token);
     return elevated;
-}
-
-// =============================================
-// 自身を管理者権限で再起動して終了コードを引き継ぐ
-//
-// 非昇格プロセスから呼び出す。元の argv（--attach-console を除く）に
-// "--attach-console <自PID>" を先頭に付与して ShellExecuteExW(runas) する。
-// UAC 拒否時は stderr にエラーを出して 1 を返す。
-// =============================================
-static int RelaunchElevated(int argc, char* argv[])
-{
-    // 自 exe パス取得
-    wchar_t exePath[MAX_PATH];
-    GetModuleFileNameW(nullptr, exePath, MAX_PATH);
-
-    // 引数文字列を組み立てる（"--attach-console <PID> [元の引数...]"）
-    // winhandles の引数は数値・フラグのみでスペースを含まないためクォート不要
-    std::wstring params = L"--attach-console " + std::to_wstring(GetCurrentProcessId());
-    for (int i = 1; i < argc; ++i) {
-        params += L' ';
-        params += std::wstring(argv[i], argv[i] + strlen(argv[i]));
-    }
-
-    SHELLEXECUTEINFOW sei = {};
-    sei.cbSize       = sizeof(sei);
-    sei.fMask        = SEE_MASK_NOCLOSEPROCESS;
-    sei.lpVerb       = L"runas";
-    sei.lpFile       = exePath;
-    sei.lpParameters = params.c_str();
-    sei.nShow        = SW_HIDE;
-
-    if (!ShellExecuteExW(&sei)) {
-        std::cerr << "エラー：管理者権限での起動に失敗した（UAC 拒否、または昇格不可）\n";
-        return 1;
-    }
-
-    WaitForSingleObject(sei.hProcess, INFINITE);
-
-    DWORD exitCode = 1;
-    GetExitCodeProcess(sei.hProcess, &exitCode);
-    CloseHandle(sei.hProcess);
-    return static_cast<int>(exitCode);
 }
 
 // =============================================
@@ -709,7 +666,7 @@ static void PrintHelp()
         "\n"
         "動作要件：\n"
         "  OS    : Windows 10/11 (x64)\n"
-        "  権限  : UAC により管理者権限を自動要求。拒否するとエラー終了。\n"
+        "  権限  : 管理者権限で実行する必要がある。非管理者時はエラー終了。\n"
         "\n"
         "使用方法：\n"
         "  winhandles [オプション]\n"
@@ -750,47 +707,12 @@ static void PrintHelp()
 // =============================================
 int main(int argc, char* argv[])
 {
-    // --- コンソール接続と昇格制御（3 分岐）---
-    //
-    // asInvoker manifest のため自動昇格しない。
-    // 非昇格時は self-relaunch で runas 起動し、昇格子が親 PID にアタッチして出力する。
-    if (IsElevated()) {
-        // 昇格済み：--attach-console <pid> があれば指定 PID のコンソールへ接続
-        DWORD attachPid = 0;
-        for (int i = 1; i < argc - 1; ++i) {
-            if (std::string(argv[i]) == "--attach-console") {
-                try { attachPid = static_cast<DWORD>(std::stoul(argv[i + 1])); }
-                catch (...) {}
-                break;
-            }
-        }
-        if (attachPid != 0) {
-            AttachConsole(attachPid);
-        }
-        else {
-            // 管理者コンソールから直接起動されたケース
-            AttachConsole(ATTACH_PARENT_PROCESS);
-        }
-        FILE* dummy;
-        freopen_s(&dummy, "CONOUT$", "w", stdout);
-        freopen_s(&dummy, "CONOUT$", "w", stderr);
-    }
-    else {
-        // 非昇格：元コンソールに付いてエラー表示できるようにしてから self-relaunch
-        AttachConsole(ATTACH_PARENT_PROCESS);
-        FILE* dummy;
-        freopen_s(&dummy, "CONOUT$", "w", stdout);
-        freopen_s(&dummy, "CONOUT$", "w", stderr);
-        SetConsoleOutputCP(CP_UTF8);
-        for (int i = 1; i < argc; ++i) {
-            std::string a(argv[i]);
-            if (a == "--attach-console" && i + 1 < argc) { ++i; continue; }
-            if (a == "--help" || a == "-h") { PrintHelp(); return 0; }
-        }
-        return RelaunchElevated(argc, argv);
-    }
-
-    // UTF-8 出力設定（コンソール・パイプどちらも正しく出力される）
+    // WINDOWS サブシステムのため親プロセスのコンソールに明示的に接続し
+    // stdout/stderr を CONOUT$ に紐付ける。
+    AttachConsole(ATTACH_PARENT_PROCESS);
+    FILE* dummy;
+    freopen_s(&dummy, "CONOUT$", "w", stdout);
+    freopen_s(&dummy, "CONOUT$", "w", stderr);
     SetConsoleOutputCP(CP_UTF8);
 
     // --- CLI 引数解析 ---
@@ -800,10 +722,7 @@ int main(int argc, char* argv[])
 
     for (int i = 1; i < argc; ++i) {
         std::string arg(argv[i]);
-        if (arg == "--attach-console" && i + 1 < argc) {
-            ++i; // 内部用引数。値ごとスキップ
-        }
-        else if (arg == "--help" || arg == "-h") {
+        if (arg == "--help" || arg == "-h") {
             PrintHelp();
             return 0;
         }
@@ -823,6 +742,14 @@ int main(int argc, char* argv[])
                       << "（--help で使用方法を確認）\n";
             return 1;
         }
+    }
+
+    // --- 権限チェック ---
+    // manifest は asInvoker のため自動昇格しない。管理者権限が必須の処理
+    // （NtQuerySystemInformation 等）に進む前に非管理者を弾く。
+    if (!IsElevated()) {
+        std::cerr << "エラー：管理者権限が必要だ。管理者権限のコンソールから実行すること\n";
+        return 1;
     }
 
     // --- NT API ロード ---

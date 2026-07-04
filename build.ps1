@@ -38,7 +38,7 @@ $clArgs = @(
     "/link",
     "/SUBSYSTEM:WINDOWS", "/ENTRY:mainCRTStartup",
     "/MANIFEST:EMBED", "/MANIFESTUAC:NO", "/MANIFESTINPUT:winhandles.manifest",
-    "psapi.lib", "advapi32.lib", "shell32.lib"
+    "psapi.lib", "advapi32.lib"
 )
 
 Write-Host "[ビルド] cl.exe $($clArgs -join ' ')"
