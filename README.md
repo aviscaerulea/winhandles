@@ -1,25 +1,32 @@
 # winhandles
+[![日本語](https://img.shields.io/badge/lang-日本語-red)](README.md)
+[![English](https://img.shields.io/badge/lang-English-blue)](README.en.md)
+[![Release](https://img.shields.io/github/v/release/aviscaerulea/winhandles)](https://github.com/aviscaerulea/winhandles/releases/latest)
+[![License](https://img.shields.io/github/license/aviscaerulea/winhandles)](LICENSE)
+[![Build](https://github.com/aviscaerulea/winhandles/actions/workflows/release.yml/badge.svg)](https://github.com/aviscaerulea/winhandles/actions/workflows/release.yml)
 
-Windows のシステム全体のハンドル消費量をプロセス別に調査・レポートする CLI ツール。
-タスクマネージャの「ハンドル数」が異常に増加している場合に、原因プロセスを特定する目的で使用する。
+Windows のシステム全体のハンドル消費量をプロセス別に調査してレポートする CLI ツール。
+タスクマネージャの「ハンドル数」が異常に増えたとき、原因プロセスの特定に使います。
 
 ## 機能
 
 - システム全体のハンドルをプロセス別に集計し、消費量の多い順に表示
 - ハンドルの型別内訳（File、Key、Event、Thread 等）を表示
 - 指定 PID のハンドルをオブジェクト名つきで詳細表示
-- System プロセス（PID 4）のハンドルをパス別に分析してカーネルの起因を調査
+- System プロセス（PID 4）のハンドルをパス別に分析してカーネルの原因を調査
 
-## 動作要件
+## インストール
+
+### 動作要件
 
 - Windows 10/11（x64）
-- 管理者権限で実行する必要がある。非管理者権限で実行するとエラー終了する。（`--help` は非管理者でも表示可能）
+- 管理者権限が必要（非管理者権限では `--help` のみ表示可能で、その他はエラー終了）
 
-## インストール方法
+### 手順
 
-ビルド済みの `winhandles.exe` を任意のディレクトリに配置し、PATH に追加する。
+ビルド済みの `winhandles.exe` を任意のディレクトリへ配置します。次に PATH へ追加します。
 
-## 使用方法
+## 使い方
 
 ```
 winhandles [オプション]
@@ -51,20 +58,19 @@ winhandles --pid 1234
 winhandles --pid 4
 ```
 
-## ビルド方法
+## 制限事項
 
-Visual Studio または Build Tools（x64）が必要。
+- 出力をファイルやパイプへリダイレクトすると内容が空になるため、コンソール画面で確認する
+- 名前付きパイプなど特殊なハンドルは名前解決に時間がかかり、タイムアウトすると名前欄が空欄または `<timeout>` になる
+- 一部のプロセスは権限を確保できず、警告を表示してハンドルを取得できないことがある
+
+## ビルド
+
+Visual Studio 2022 または Build Tools for Visual Studio 2022（x64）、Task（タスクランナー）、
+PowerShell 7 が必要です。
 
 ```
 task build
 ```
 
-ビルド成果物は `out/winhandles.exe` に出力される。
-
-## 技術仕様
-
-- C++17（MSVC）
-- `NtQuerySystemInformation(SystemExtendedHandleInformation)` でシステム全ハンドルを列挙
-- `NtQueryObject` でハンドルの型名・オブジェクト名を解決
-- 名前付きパイプ等でのデッドロック対策としてワーカースレッド + タイムアウト方式を採用
-- psapi.lib（EnumDeviceDrivers）でドライバ情報を取得
+ビルド成果物を `out/winhandles.exe` へ出力します。
