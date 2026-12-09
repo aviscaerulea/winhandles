@@ -28,6 +28,7 @@ $outExe = Join-Path $OutDir "winhandles.exe"
 
 # バージョン定義ヘッダを TEMP に生成（/D マクロのクォートエスケープ問題を回避）
 $versionH = Join-Path $env:TEMP "winhandles_version.h"
+$Version = $Version -replace '^v', ''
 Set-Content -Path $versionH -Value "#define VERSION_STR `"$Version`"" -Encoding utf8NoBOM
 
 $clArgs = @(
