@@ -166,6 +166,18 @@ static bool IsRedirected(HANDLE h)
 }
 
 // =============================================
+// コンソール出力（CONOUT$）を開けるかを判定する
+// =============================================
+static bool CanOpenConsoleOutput()
+{
+    HANDLE h = CreateFileW(L"CONOUT$", GENERIC_WRITE, FILE_SHARE_WRITE,
+                           nullptr, OPEN_EXISTING, 0, nullptr);
+    if (h == INVALID_HANDLE_VALUE) return false;
+    CloseHandle(h);
+    return true;
+}
+
+// =============================================
 // stdout/stderr の出力先を確定する
 // =============================================
 static void BindStdStreams()
@@ -175,6 +187,10 @@ static void BindStdStreams()
     HANDLE out = GetStdHandle(STD_OUTPUT_HANDLE);
     HANDLE err = GetStdHandle(STD_ERROR_HANDLE);
     AttachConsole(ATTACH_PARENT_PROCESS);
+
+    // freopen_s は開けなかったときも元のストリームを閉じ、閉じたストリームへの
+    // 書き込みで CRT が 0xC0000409 で強制終了するため、開けるときだけ開き直す。
+    if (!CanOpenConsoleOutput()) return;
 
     FILE* dummy;
     if (!IsRedirected(out)) freopen_s(&dummy, "CONOUT$", "w", stdout);
