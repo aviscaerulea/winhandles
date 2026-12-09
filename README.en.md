@@ -10,10 +10,11 @@ Use it to identify the process responsible when Task Manager's "Handles" count g
 
 ## Features
 
-- Aggregate handles per process and show them sorted by consumption
-- Show a breakdown of handles by type (File, Key, Event, Thread, etc.)
-- Show detailed handles for a given PID, including object names
-- Analyze the System process's (PID 4) handles by path to investigate kernel-driver causes
+- Per-process totals: Aggregates system-wide handles per process and shows them sorted by consumption.
+- Type breakdown: Shows per-process counts by type, such as File, Process, and Event.
+- Process details: When a PID is given, shows that process's handles with their object names.
+- System process analysis: When PID 4 is given, groups File handles by path to find the driver behind them.
+- Saving output: Results can be redirected to a file or pipe to save them or pass them to other tools.
 
 ## Installation
 
@@ -25,7 +26,8 @@ Use it to identify the process responsible when Task Manager's "Handles" count g
 
 ### Steps
 
-Place the built `winhandles.exe` in any directory and add it to PATH.
+Download `winhandles-<version>-x64.zip` from the [releases page](https://github.com/aviscaerulea/winhandles/releases/latest).
+Place the extracted `winhandles.exe` in any directory and add that directory to PATH.
 
 ## Usage
 
@@ -57,22 +59,12 @@ winhandles --pid 1234
 
 # Show a driver breakdown for the System process
 winhandles --pid 4
+
+# Save the results for all processes to a file
+winhandles --all > handles.txt
 ```
 
 ## Limitations
 
-- Some special handles, such as named pipes, can take time to resolve their names. When
-  resolution times out, the name field is left blank or shown as `<timeout>`.
-- If the tool cannot obtain the required privilege for a process, it shows a warning and
-  skips that process's handles.
-
-## Build
-
-Requires Visual Studio 2022 or Build Tools for Visual Studio 2022 (x64), Task
-(a task runner), and PowerShell 7.
-
-```
-task build
-```
-
-The build output is written to `out/winhandles.exe`.
+- The names of some handles, such as named pipes, cannot always be retrieved; such handles are left out of the name list (with `--pid 4`, they are counted in the `<名前なし・タイムアウト>` row).
+- Handles of protected processes cannot be duplicated, so `--pid` shows only the per-type counts for them.
