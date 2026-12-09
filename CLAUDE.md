@@ -54,7 +54,6 @@ Windows バージョンによって型インデックスが変動するため、
 
 ## 参考
 
-@README.md
-
+- `README.md`：概要、使い方、制限事項
 - `constitution.md`：プロジェクト全体で変えない原則（spec.md と CLAUDE.md より優先）
 - `spec.md`：利用者から見た振る舞いの要件
