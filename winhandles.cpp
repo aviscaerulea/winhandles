@@ -614,14 +614,14 @@ static void PrintSystemDriverBreakdown(
 {
     const ULONG MAX_SAMPLE = 2000;
 
-    std::cout << "\n[System プロセス（PID 4）File ハンドル パス別内訳]\n";
-    std::cout << std::string(60, '=') << "\n";
-
     HANDLE sysProc = OpenProcess(PROCESS_DUP_HANDLE, FALSE, 4);
     if (!sysProc) {
-        std::cerr << "  System プロセスを開けなかった（管理者権限が必要）\n";
+        std::cerr << "  System プロセスは保護プロセスのため File ハンドルのパス別内訳は取得不可\n";
         return;
     }
+
+    std::cout << "\n[System プロセス（PID 4）File ハンドル パス別内訳]\n";
+    std::cout << std::string(60, '=') << "\n";
 
     std::map<std::wstring, ULONG> prefixCount;
     ULONG sampled = 0;
