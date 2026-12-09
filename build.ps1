@@ -37,7 +37,7 @@ $clArgs = @(
     "winhandles.cpp",
     "/Fe:$outExe",
     "/link",
-    "/SUBSYSTEM:WINDOWS", "/ENTRY:mainCRTStartup",
+    "/SUBSYSTEM:CONSOLE",
     "/MANIFEST:EMBED", "/MANIFESTUAC:NO", "/MANIFESTINPUT:winhandles.manifest",
     "psapi.lib", "advapi32.lib"
 )

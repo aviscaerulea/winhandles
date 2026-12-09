@@ -46,14 +46,12 @@ Windows バージョンによって型インデックスが変動するため、
 `EnumerateHandles()` は 4MB から開始し、`STATUS_INFO_LENGTH_MISMATCH` が返るたびに 2 倍に拡張する。
 ハンドル数が 50 万を超える環境では 64MB 程度必要になる場合がある。
 
-### ウィンドウレス CLI
-`/SUBSYSTEM:WINDOWS /ENTRY:mainCRTStartup` でコンソールウィンドウなしのサブシステムとして
-ビルドしているが、コンソールから実行した場合は通常通り stdout/stderr に出力される。
-`BindStdStreams()` は、ファイルかパイプへリダイレクトされたストリームを引き継いだまま使い、
-それ以外のストリームだけを親コンソールの `CONOUT$` へ開き直す。
-`CONOUT$` を開けないとき（親がコンソールを持たないなど）は開き直さない。
-`freopen_s` は開けなかったときも元のストリームを閉じ、閉じたストリームへの書き込みで CRT が
-`0xC0000409`（無効パラメータ）で強制終了するためだ。
+### CONSOLE サブシステム
+
+`/SUBSYSTEM:CONSOLE` でビルドし、グローバル規則 `vcpp-rule.md` のウィンドウレス CLI（`/SUBSYSTEM:WINDOWS`）の例外とする。
+WINDOWS サブシステムでは、scoop の shim 経由だと親コンソールへ接続できずに出力が消え、PowerShell も終了を待たなかったためだ。
+以前の実装は親コンソールの `CONOUT$` へ `freopen_s` で開き直しており、開けないときに閉じたストリームへ書いて
+`0xC0000409` で落ちていた。
 
 ## 参考
 

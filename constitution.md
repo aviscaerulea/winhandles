@@ -16,8 +16,9 @@ winhandles は UAC で自動昇格せず、非管理者で実行したときは 
 
 ### 標準出力で結果を返す
 
-winhandles はコンソールウィンドウを開かない WINDOWS サブシステムでビルドし、結果を stdout へ、進捗とエラーを stderr へ書き出す。
+winhandles は CONSOLE サブシステムでビルドし、結果を stdout へ、進捗とエラーを stderr へ書き出す。
 コンソールでの目視と、ファイル、パイプ、他のツールからの回収を、同じ出力で両立するためだ。
+WINDOWS サブシステムは、scoop の shim 経由では出力がコンソールへ届かず、PowerShell が終了を待たないため使わない。
 
 ### OS が変える値を固定しない
 

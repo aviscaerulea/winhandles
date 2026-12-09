@@ -155,50 +155,6 @@ static bool IsElevated()
 }
 
 // =============================================
-// 標準ハンドルがファイルかパイプ等のコンソール以外を指すかを判定する
-// =============================================
-static bool IsRedirected(HANDLE h)
-{
-    if (h == nullptr || h == INVALID_HANDLE_VALUE) return false;
-    if (GetFileType(h) == FILE_TYPE_UNKNOWN) return false;
-    DWORD mode;
-    return !GetConsoleMode(h, &mode);
-}
-
-// =============================================
-// コンソール出力（CONOUT$）を開けるかを判定する
-// =============================================
-static bool CanOpenConsoleOutput()
-{
-    HANDLE h = CreateFileW(L"CONOUT$", GENERIC_WRITE, FILE_SHARE_WRITE,
-                           nullptr, OPEN_EXISTING, 0, nullptr);
-    if (h == INVALID_HANDLE_VALUE) return false;
-    CloseHandle(h);
-    return true;
-}
-
-// =============================================
-// stdout/stderr の出力先を確定する
-// =============================================
-static void BindStdStreams()
-{
-    // WINDOWS サブシステムは親コンソールへ自動で接続しないため、リダイレクト
-    // されていないストリームだけを親コンソールの CONOUT$ へ紐付ける。
-    HANDLE out = GetStdHandle(STD_OUTPUT_HANDLE);
-    HANDLE err = GetStdHandle(STD_ERROR_HANDLE);
-    AttachConsole(ATTACH_PARENT_PROCESS);
-
-    // freopen_s は開けなかったときも元のストリームを閉じ、閉じたストリームへの
-    // 書き込みで CRT が 0xC0000409 で強制終了するため、開けるときだけ開き直す。
-    if (!CanOpenConsoleOutput()) return;
-
-    FILE* dummy;
-    if (!IsRedirected(out)) freopen_s(&dummy, "CONOUT$", "w", stdout);
-    if (!IsRedirected(err)) freopen_s(&dummy, "CONOUT$", "w", stderr);
-    SetConsoleOutputCP(CP_UTF8);
-}
-
-// =============================================
 // SeDebugPrivilege を有効化
 // =============================================
 static bool EnableDebugPrivilege()
@@ -751,7 +707,7 @@ static void PrintHelp()
 // =============================================
 int main(int argc, char* argv[])
 {
-    BindStdStreams();
+    SetConsoleOutputCP(CP_UTF8);
 
     // --- CLI 引数解析 ---
     size_t topN    = 20;
