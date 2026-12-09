@@ -25,8 +25,18 @@ Windows のシステム全体のハンドル消費量をプロセス別に調査
 
 ### 手順
 
+#### リリースの ZIP から
+
 [リリースページ](https://github.com/aviscaerulea/winhandles/releases/latest)から `winhandles-<バージョン>-x64.zip` をダウンロードします。
-展開した `winhandles.exe` を任意のディレクトリへ置き、そのディレクトリを PATH へ追加します。
+展開した `winhandles.exe` を任意のディレクトリへ置きます。
+そのディレクトリを PATH へ追加します。
+
+#### Scoop から
+
+```
+scoop bucket add aviscaerulea https://github.com/aviscaerulea/scoop-bucket
+scoop install aviscaerulea/winhandles
+```
 
 ## 使い方
 

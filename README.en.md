@@ -26,8 +26,17 @@ Use it to identify the process responsible when Task Manager's "Handles" count g
 
 ### Steps
 
+#### From the release ZIP
+
 Download `winhandles-<version>-x64.zip` from the [releases page](https://github.com/aviscaerulea/winhandles/releases/latest).
 Place the extracted `winhandles.exe` in any directory and add that directory to PATH.
+
+#### From Scoop
+
+```
+scoop bucket add aviscaerulea https://github.com/aviscaerulea/scoop-bucket
+scoop install aviscaerulea/winhandles
+```
 
 ## Usage
 
