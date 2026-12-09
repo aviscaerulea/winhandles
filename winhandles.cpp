@@ -155,6 +155,34 @@ static bool IsElevated()
 }
 
 // =============================================
+// 標準ハンドルがファイルかパイプ等のコンソール以外を指すかを判定する
+// =============================================
+static bool IsRedirected(HANDLE h)
+{
+    if (h == nullptr || h == INVALID_HANDLE_VALUE) return false;
+    if (GetFileType(h) == FILE_TYPE_UNKNOWN) return false;
+    DWORD mode;
+    return !GetConsoleMode(h, &mode);
+}
+
+// =============================================
+// stdout/stderr の出力先を確定する
+// =============================================
+static void BindStdStreams()
+{
+    // WINDOWS サブシステムは親コンソールへ自動で接続しないため、リダイレクト
+    // されていないストリームだけを親コンソールの CONOUT$ へ紐付ける。
+    HANDLE out = GetStdHandle(STD_OUTPUT_HANDLE);
+    HANDLE err = GetStdHandle(STD_ERROR_HANDLE);
+    AttachConsole(ATTACH_PARENT_PROCESS);
+
+    FILE* dummy;
+    if (!IsRedirected(out)) freopen_s(&dummy, "CONOUT$", "w", stdout);
+    if (!IsRedirected(err)) freopen_s(&dummy, "CONOUT$", "w", stderr);
+    SetConsoleOutputCP(CP_UTF8);
+}
+
+// =============================================
 // SeDebugPrivilege を有効化
 // =============================================
 static bool EnableDebugPrivilege()
@@ -707,13 +735,7 @@ static void PrintHelp()
 // =============================================
 int main(int argc, char* argv[])
 {
-    // WINDOWS サブシステムのため親プロセスのコンソールに明示的に接続し
-    // stdout/stderr を CONOUT$ に紐付ける。
-    AttachConsole(ATTACH_PARENT_PROCESS);
-    FILE* dummy;
-    freopen_s(&dummy, "CONOUT$", "w", stdout);
-    freopen_s(&dummy, "CONOUT$", "w", stderr);
-    SetConsoleOutputCP(CP_UTF8);
+    BindStdStreams();
 
     // --- CLI 引数解析 ---
     size_t topN    = 20;

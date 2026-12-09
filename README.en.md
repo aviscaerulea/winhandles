@@ -61,8 +61,6 @@ winhandles --pid 4
 
 ## Limitations
 
-- Redirecting output to a file or pipe results in empty content. Check the output shown
-  directly on the console screen instead.
 - Some special handles, such as named pipes, can take time to resolve their names. When
   resolution times out, the name field is left blank or shown as `<timeout>`.
 - If the tool cannot obtain the required privilege for a process, it shows a warning and

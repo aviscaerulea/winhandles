@@ -49,7 +49,11 @@ Windows バージョンによって型インデックスが変動するため、
 ### ウィンドウレス CLI
 `/SUBSYSTEM:WINDOWS /ENTRY:mainCRTStartup` でコンソールウィンドウなしのサブシステムとして
 ビルドしているが、コンソールから実行した場合は通常通り stdout/stderr に出力される。
+`BindStdStreams()` は、ファイルかパイプへリダイレクトされたストリームを引き継いだまま使い、
+それ以外のストリームだけを親コンソールの `CONOUT$` へ開き直す。
 
 ## 参考
 
 @README.md
+
+- `spec.md`：利用者から見た振る舞いの要件
