@@ -687,7 +687,7 @@ static void PrintSystemDriverBreakdown(
 static void PrintHelp()
 {
     std::cout <<
-        "\nwinhandles v" VERSION_STR "\n"
+        "\nwinhandles " VERSION_STR "\n"
         "Windows 全体のハンドル消費量をプロセス別に調査する CLI ツール。\n"
         "タスクマネージャの「ハンドル数」が異常増加している場合の\n"
         "原因プロセス特定が主目的。\n"
