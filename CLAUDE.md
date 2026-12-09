@@ -35,14 +35,18 @@ out/winhandles.exe --pid 4
 ## 実装上の注意点
 
 ### NtQueryObject のデッドロック
+
 `NtQueryObject(ObjectNameInformation)` は名前付きパイプや ALPC ポートに対して呼び出すとハングする。
 `SafeQueryObjectName()` 関数でワーカースレッド + 150ms タイムアウトで保護している。
 タイムアウト時は `TerminateThread` で回収し、`QueryNameCtx` はリーク（解放するとクラッシュする可能性があるため）。
 
 ### ObjectTypeIndex のキャッシュ
+
 Windows バージョンによって型インデックスが変動するため、動的解決のみ。ハードコードは禁止。
+ハンドルを複製して型名を得る方式は、保護プロセスだけが持つ型や複製を拒む型を Unknown にするため使わない。
 
 ### バッファサイズ
+
 `EnumerateHandles()` は 4MB から開始し、`STATUS_INFO_LENGTH_MISMATCH` が返るたびに 2 倍に拡張する。
 ハンドル数が 50 万を超える環境では 64MB 程度必要になる場合がある。
 

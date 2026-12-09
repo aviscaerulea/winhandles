@@ -39,8 +39,8 @@
 #define SystemExtendedHandleInformation ((SYSTEM_INFORMATION_CLASS)64)
 
 // NtQueryObject の情報クラス（winternl.h の定義を拡張）
-#define ObjNameInformation ((OBJECT_INFORMATION_CLASS)1)
-#define ObjTypeInformation ((OBJECT_INFORMATION_CLASS)2)
+#define ObjNameInformation  ((OBJECT_INFORMATION_CLASS)1)
+#define ObjTypesInformation ((OBJECT_INFORMATION_CLASS)3)
 
 // STATUS コード（winternl.h 未定義の場合）
 #ifndef STATUS_INFO_LENGTH_MISMATCH
@@ -65,11 +65,39 @@ typedef struct _SYSTEM_HANDLE_INFORMATION_EX {
     SYSTEM_HANDLE_TABLE_ENTRY_INFO_EX Handles[1];
 } SYSTEM_HANDLE_INFORMATION_EX;
 
-// NtQueryObject(ObjTypeInformation) が返す型情報（先頭の TypeName だけ使用）
-typedef struct _OBJECT_TYPE_INFO {
-    UNICODE_STRING TypeName;
-    // 以降にフィールド多数あるが TypeName のみ参照するため省略
-} OBJECT_TYPE_INFO;
+// NtQueryObject(ObjTypesInformation) が返す型 1 件分の情報
+typedef struct _OBJECT_TYPE_INFORMATION_EX {
+    UNICODE_STRING  TypeName;
+    ULONG           TotalNumberOfObjects;
+    ULONG           TotalNumberOfHandles;
+    ULONG           TotalPagedPoolUsage;
+    ULONG           TotalNonPagedPoolUsage;
+    ULONG           TotalNamePoolUsage;
+    ULONG           TotalHandleTableUsage;
+    ULONG           HighWaterNumberOfObjects;
+    ULONG           HighWaterNumberOfHandles;
+    ULONG           HighWaterPagedPoolUsage;
+    ULONG           HighWaterNonPagedPoolUsage;
+    ULONG           HighWaterNamePoolUsage;
+    ULONG           HighWaterHandleTableUsage;
+    ULONG           InvalidAttributes;
+    GENERIC_MAPPING GenericMapping;
+    ULONG           ValidAccessMask;
+    BOOLEAN         SecurityRequired;
+    BOOLEAN         MaintainHandleCount;
+    UCHAR           TypeIndex;
+    CHAR            ReservedByte;
+    ULONG           PoolType;
+    ULONG           DefaultPagedPoolCharge;
+    ULONG           DefaultNonPagedPoolCharge;
+} OBJECT_TYPE_INFORMATION_EX;
+static_assert(sizeof(OBJECT_TYPE_INFORMATION_EX) == 0x68,
+              "OBJECT_TYPE_INFORMATION の x64 レイアウトと一致しない");
+
+// NtQueryObject(ObjTypesInformation) が返す型一覧の先頭部
+typedef struct _OBJECT_TYPES_INFORMATION {
+    ULONG NumberOfTypes;
+} OBJECT_TYPES_INFORMATION;
 
 // =============================================
 // NT API の関数ポインタ型
@@ -244,27 +272,55 @@ static std::wstring SafeQueryObjectName(HANDLE h, DWORD timeoutMs = 150)
 // =============================================
 using TypeNameCache = std::unordered_map<USHORT, std::wstring>;
 
-// 複製済みハンドルから型名を解決してキャッシュに登録する
-static std::wstring ResolveTypeName(HANDLE dupHandle, TypeNameCache& cache, USHORT typeIdx)
+// ポインタ境界への切り上げ
+static size_t AlignUpPtr(size_t n)
+{
+    return (n + sizeof(void*) - 1) & ~(sizeof(void*) - 1);
+}
+
+// OS に登録された全オブジェクト型から型名キャッシュを構築する（失敗時は空）
+static TypeNameCache BuildTypeNameCache()
+{
+    std::vector<BYTE> buf(64 * 1024);
+    ULONG    ret;
+    NTSTATUS st;
+
+    const size_t MAX_BUF = 4 * 1024 * 1024;
+
+    for (;;) {
+        st = g_NtQO(nullptr, ObjTypesInformation,
+                    buf.data(), static_cast<ULONG>(buf.size()), &ret);
+        if (st == STATUS_INFO_LENGTH_MISMATCH && buf.size() < MAX_BUF) {
+            buf.resize(buf.size() * 2);
+            continue;
+        }
+        break;
+    }
+
+    TypeNameCache cache;
+    if (!NT_SUCCESS(st)) return cache;
+
+    // 各要素は固定部の直後に型名の文字列が続き、要素の先頭はポインタ境界に揃う
+    const BYTE* end = buf.data() + buf.size();
+    const BYTE* p   = buf.data() + AlignUpPtr(sizeof(OBJECT_TYPES_INFORMATION));
+    ULONG count = reinterpret_cast<const OBJECT_TYPES_INFORMATION*>(buf.data())->NumberOfTypes;
+
+    for (ULONG i = 0; i < count; ++i) {
+        if (p + sizeof(OBJECT_TYPE_INFORMATION_EX) > end) break;
+        const auto* ti = reinterpret_cast<const OBJECT_TYPE_INFORMATION_EX*>(p);
+        if (ti->TypeName.Buffer && ti->TypeName.Length > 0)
+            cache[ti->TypeIndex].assign(ti->TypeName.Buffer,
+                                        ti->TypeName.Length / sizeof(WCHAR));
+        p += sizeof(OBJECT_TYPE_INFORMATION_EX) + AlignUpPtr(ti->TypeName.MaximumLength);
+    }
+    return cache;
+}
+
+// 型インデックスから型名を引く（未登録は Unknown）
+static std::wstring LookupTypeName(const TypeNameCache& cache, USHORT typeIdx)
 {
     auto it = cache.find(typeIdx);
-    if (it != cache.end()) return it->second;
-
-    BYTE     buf[4096];
-    ULONG    ret;
-    NTSTATUS st = g_NtQO(dupHandle, ObjTypeInformation,
-                         buf, sizeof(buf), &ret);
-
-    std::wstring name;
-    if (NT_SUCCESS(st)) {
-        auto* ti = reinterpret_cast<OBJECT_TYPE_INFO*>(buf);
-        if (ti->TypeName.Buffer && ti->TypeName.Length > 0)
-            name.assign(ti->TypeName.Buffer, ti->TypeName.Length / sizeof(WCHAR));
-    }
-    if (name.empty()) name = L"Unknown";
-
-    cache[typeIdx] = name;
-    return name;
+    return (it != cache.end()) ? it->second : L"Unknown";
 }
 
 // =============================================
@@ -446,7 +502,7 @@ static void PrintReport(const std::vector<ProcessInfo>& procs,
 // =============================================
 static void PrintProcessDetail(DWORD targetPid,
                                 const SYSTEM_HANDLE_INFORMATION_EX* info,
-                                TypeNameCache& typeCache,
+                                const TypeNameCache& typeCache,
                                 const ProcessNameMap& procNameMap,
                                 ULONG threadCount)
 {
@@ -469,9 +525,7 @@ static void PrintProcessDetail(DWORD targetPid,
         for (ULONG_PTR i = 0; i < info->NumberOfHandles; ++i) {
             const auto& entry = info->Handles[i];
             if (static_cast<DWORD>(entry.UniqueProcessId) != targetPid) continue;
-            auto it = typeCache.find(entry.ObjectTypeIndex);
-            std::wstring tn = (it != typeCache.end()) ? it->second : L"Unknown";
-            typeCount[tn]++;
+            typeCount[LookupTypeName(typeCache, entry.ObjectTypeIndex)]++;
         }
 
         // 降順ソート
@@ -512,7 +566,7 @@ static void PrintProcessDetail(DWORD targetPid,
                               &dup, 0, 0, DUPLICATE_SAME_ACCESS);
         if (!NT_SUCCESS(st)) continue;
 
-        std::wstring typeName = ResolveTypeName(dup, typeCache, entry.ObjectTypeIndex);
+        std::wstring typeName = LookupTypeName(typeCache, entry.ObjectTypeIndex);
         std::wstring objName  = SafeQueryObjectName(dup);
         CloseHandle(dup);
 
@@ -566,7 +620,7 @@ static void PrintProcessDetail(DWORD targetPid,
 // =============================================
 static void PrintSystemDriverBreakdown(
     const SYSTEM_HANDLE_INFORMATION_EX* info,
-    TypeNameCache& typeCache)
+    const TypeNameCache& typeCache)
 {
     const ULONG MAX_SAMPLE = 2000;
 
@@ -588,6 +642,7 @@ static void PrintSystemDriverBreakdown(
     for (ULONG_PTR i = 0; i < info->NumberOfHandles && sampled < MAX_SAMPLE; ++i) {
         const auto& entry = info->Handles[i];
         if (entry.UniqueProcessId != 4) continue;
+        if (LookupTypeName(typeCache, entry.ObjectTypeIndex) != L"File") continue;
 
         HANDLE dup = nullptr;
         NTSTATUS st = g_NtDO(sysProc,
@@ -596,14 +651,6 @@ static void PrintSystemDriverBreakdown(
                               &dup, 0, 0, DUPLICATE_SAME_ACCESS);
         if (!NT_SUCCESS(st)) {
             ++skipped;
-            continue;
-        }
-
-        std::wstring typeName = ResolveTypeName(dup, typeCache, entry.ObjectTypeIndex);
-
-        // File 型のみオブジェクト名を解析
-        if (typeName != L"File") {
-            CloseHandle(dup);
             continue;
         }
 
@@ -768,41 +815,10 @@ int main(int argc, char* argv[])
     auto* info = reinterpret_cast<SYSTEM_HANDLE_INFORMATION_EX*>(buf.data());
 
     // --- 型名キャッシュ構築 ---
-    // 各 ObjectTypeIndex について代表ハンドルを 1 件だけ複製して型名を取得
-    std::cerr << "型名を解決中...\n";
-    TypeNameCache typeCache;
-    std::unordered_map<USHORT, bool> typeSeen;
-
-    for (ULONG_PTR i = 0; i < info->NumberOfHandles; ++i) {
-        const auto& entry = info->Handles[i];
-        if (typeSeen.count(entry.ObjectTypeIndex)) continue;
-
-        HANDLE dup     = nullptr;
-        bool   ownProc = (entry.UniqueProcessId ==
-                          static_cast<ULONG_PTR>(GetCurrentProcessId()));
-
-        if (ownProc) {
-            dup = reinterpret_cast<HANDLE>(entry.HandleValue);
-        }
-        else {
-            HANDLE src = OpenProcess(PROCESS_DUP_HANDLE, FALSE,
-                                     static_cast<DWORD>(entry.UniqueProcessId));
-            if (!src) continue;
-            NTSTATUS st = g_NtDO(src,
-                                  reinterpret_cast<HANDLE>(entry.HandleValue),
-                                  GetCurrentProcess(),
-                                  &dup, 0, 0, DUPLICATE_SAME_ACCESS);
-            CloseHandle(src);
-            if (!NT_SUCCESS(st)) continue;
-        }
-
-        ResolveTypeName(dup, typeCache, entry.ObjectTypeIndex);
-        typeSeen[entry.ObjectTypeIndex] = true;
-
-        if (!ownProc) {
-            CloseHandle(dup);
-            dup = nullptr;
-        }
+    auto typeCache = BuildTypeNameCache();
+    if (typeCache.empty()) {
+        std::cerr << "エラー：オブジェクト型の一覧取得に失敗した\n";
+        return 1;
     }
 
     // --- PID ごとのハンドル数・型別集計 ---
@@ -815,10 +831,7 @@ int main(int argc, char* argv[])
         auto& pi = pidMap[pid];
         pi.pid = pid;
         pi.totalHandles++;
-
-        auto it = typeCache.find(entry.ObjectTypeIndex);
-        std::wstring tn = (it != typeCache.end()) ? it->second : L"Unknown";
-        pi.typeCount[tn]++;
+        pi.typeCount[LookupTypeName(typeCache, entry.ObjectTypeIndex)]++;
     }
 
     // プロセス名・スレッド数の解決（スナップショット方式）
